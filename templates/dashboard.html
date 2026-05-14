@@ -1,0 +1,260 @@
+﻿<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>OTA机票价格分析看板</title>
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.3/css/bootstrap.min.css" rel="stylesheet">
+    <link href="https://cdn.bootcdn.net/ajax/libs/bootstrap-icons/1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+    <script src="https://cdn.bootcdn.net/ajax/libs/plotly.js/2.35.3/plotly.min.js"></script>
+    <style>
+        :root {
+            --primary: #5470c6;
+            --success: #91cc75;
+            --warning: #fac858;
+            --danger: #ee6666;
+            --info: #73c0de;
+            --bg: #f0f2f5;
+        }
+        body { background: var(--bg); font-family: 'Microsoft YaHei', 'Segoe UI', sans-serif; }
+        .navbar { background: linear-gradient(135deg, #1a237e, #283593); box-shadow: 0 2px 12px rgba(0,0,0,.15); }
+        .navbar-brand { font-weight: 700; letter-spacing: .5px; }
+        .nav-pills .nav-link { color: #555; border-radius: 8px; padding: 10px 20px; margin: 0 4px; transition: .3s; }
+        .nav-pills .nav-link.active { background: var(--primary); color: #fff; box-shadow: 0 2px 8px rgba(84,112,198,.4); }
+        .nav-pills .nav-link:hover:not(.active) { background: #e8eaf6; }
+        .kpi-card {
+            background: #fff; border-radius: 12px; padding: 20px 24px;
+            box-shadow: 0 1px 6px rgba(0,0,0,.06);
+            border-left: 4px solid var(--primary);
+            transition: transform .2s, box-shadow .2s;
+        }
+        .kpi-card:hover { transform: translateY(-2px); box-shadow: 0 4px 16px rgba(0,0,0,.1); }
+        .kpi-card.kpi-success { border-left-color: var(--success); }
+        .kpi-card.kpi-warning { border-left-color: var(--warning); }
+        .kpi-card.kpi-danger { border-left-color: var(--danger); }
+        .kpi-card.kpi-info { border-left-color: var(--info); }
+        .kpi-value { font-size: 2rem; font-weight: 700; color: #333; line-height: 1.2; }
+        .kpi-label { font-size: .85rem; color: #888; margin-top: 4px; }
+        .chart-card {
+            background: #fff; border-radius: 12px; padding: 20px;
+            box-shadow: 0 1px 6px rgba(0,0,0,.06); margin-bottom: 20px;
+        }
+        .chart-card h5 { font-weight: 700; color: #444; margin-bottom: 12px; font-size: 1.05rem; }
+        .section-title { font-size: 1.3rem; font-weight: 700; color: #333; margin: 30px 0 16px; padding-left: 12px; border-left: 5px solid var(--primary); }
+        .spinner-wrap { display: flex; justify-content: center; align-items: center; min-height: 300px; }
+        .tab-content { padding-top: 20px; }
+        .footer { text-align: center; padding: 24px; color: #999; font-size: .85rem; }
+    </style>
+</head>
+<body>
+
+<nav class="navbar navbar-dark">
+    <div class="container-fluid px-4">
+        <span class="navbar-brand">
+            <i class="bi bi-airplane-engines-fill me-2"></i>OTA机票价格分析看板
+        </span>
+        <span class="text-white-50 small">数据年份: 2024 | 10条航线 × 4大平台 × 6家航司</span>
+    </div>
+</nav>
+
+<div class="container-fluid px-4 py-3">
+    <!-- KPI Cards -->
+    <div class="row g-3 mb-3" id="kpi-row">
+        <div class="col-md-2 col-6">
+            <div class="kpi-card">
+                <div class="kpi-value" id="kpi-samples">--</div>
+                <div class="kpi-label">总样本数</div>
+            </div>
+        </div>
+        <div class="col-md-2 col-6">
+            <div class="kpi-card kpi-warning">
+                <div class="kpi-value" id="kpi-avg">--</div>
+                <div class="kpi-label">平均票价</div>
+            </div>
+        </div>
+        <div class="col-md-2 col-6">
+            <div class="kpi-card kpi-info">
+                <div class="kpi-value" id="kpi-platforms">--</div>
+                <div class="kpi-label">平台数</div>
+            </div>
+        </div>
+        <div class="col-md-2 col-6">
+            <div class="kpi-card kpi-success">
+                <div class="kpi-value" id="kpi-routes">--</div>
+                <div class="kpi-label">航线数</div>
+            </div>
+        </div>
+        <div class="col-md-2 col-6">
+            <div class="kpi-card kpi-danger">
+                <div class="kpi-value" id="kpi-premium">--</div>
+                <div class="kpi-label">节假日溢价</div>
+            </div>
+        </div>
+        <div class="col-md-2 col-6">
+            <div class="kpi-card">
+                <div class="kpi-value" id="kpi-best">--</div>
+                <div class="kpi-label" id="kpi-best-label">最低价平台</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Tab Navigation -->
+    <ul class="nav nav-pills justify-content-center mb-0" id="mainTabs" role="tablist">
+        <li class="nav-item" role="presentation">
+            <button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tab-overview" type="button">
+                <i class="bi bi-speedometer2 me-1"></i>总览
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-m1" type="button">
+                <i class="bi bi-bar-chart-fill me-1"></i>平台对比
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-m2" type="button">
+                <i class="bi bi-calendar-event-fill me-1"></i>节假日分析
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-m3" type="button">
+                <i class="bi bi-graph-up-arrow me-1"></i>航线收益
+            </button>
+        </li>
+        <li class="nav-item" role="presentation">
+            <button class="nav-link" data-bs-toggle="tab" data-bs-target="#tab-m4" type="button">
+                <i class="bi bi-cpu-fill me-1"></i>动态定价
+            </button>
+        </li>
+    </ul>
+
+    <!-- Tab Content -->
+    <div class="tab-content">
+        <!-- Overview -->
+        <div class="tab-pane fade show active" id="tab-overview">
+            <div class="row">
+                <div class="col-lg-6"><div class="chart-card"><h5><i class="bi bi-building me-1"></i>各平台平均票价</h5><div id="chart-ov-platform"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5><i class="bi bi-calendar3 me-1"></i>节假日 vs 平日</h5><div id="chart-ov-holiday"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5><i class="bi bi-geo-alt-fill me-1"></i>航线价格排名</h5><div id="chart-ov-route"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5><i class="bi bi-lightning-charge-fill me-1"></i>动态定价收益对比</h5><div id="chart-ov-revenue"></div></div></div>
+            </div>
+        </div>
+
+        <!-- Module 1: Platform -->
+        <div class="tab-pane fade" id="tab-m1">
+            <div class="row">
+                <div class="col-lg-6"><div class="chart-card"><h5>平台均价对比</h5><div id="chart-m1-bar"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5>溢价百分比</h5><div id="chart-m1-premium"></div></div></div>
+                <div class="col-12"><div class="chart-card"><h5>航线 × 平台 票价热力图</h5><div id="chart-m1-heat"></div></div></div>
+            </div>
+        </div>
+
+        <!-- Module 2: Holiday -->
+        <div class="tab-pane fade" id="tab-m2">
+            <div class="row">
+                <div class="col-lg-6"><div class="chart-card"><h5>节假日票价对比</h5><div id="chart-m2-holiday"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5>各平台平日 vs 国庆</h5><div id="chart-m2-platform"></div></div></div>
+                <div class="col-12"><div class="chart-card"><h5>各航线票价走势</h5><div id="chart-m2-route"></div></div></div>
+            </div>
+        </div>
+
+        <!-- Module 3: Route Profit -->
+        <div class="tab-pane fade" id="tab-m3">
+            <div class="row">
+                <div class="col-lg-6"><div class="chart-card"><h5>航线价格 & 距离关系</h5><div id="chart-m3-route"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5>航司售价对比</h5><div id="chart-m3-airline"></div></div></div>
+                <div class="col-12"><div class="chart-card"><h5>月度均价走势</h5><div id="chart-m3-monthly"></div></div></div>
+            </div>
+        </div>
+
+        <!-- Module 4: Dynamic Pricing -->
+        <div class="tab-pane fade" id="tab-m4">
+            <div class="row">
+                <div class="col-lg-6"><div class="chart-card"><h5>三策略价格曲线</h5><div id="chart-m4-curve"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5>收益对比</h5><div id="chart-m4-revenue"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5>回归系数</h5><div id="chart-m4-coef"></div></div></div>
+                <div class="col-lg-6"><div class="chart-card"><h5>ML预测 vs 实际</h5><div id="chart-m4-scatter"></div></div></div>
+            </div>
+        </div>
+    </div>
+
+    <div class="footer">
+        OTA票价分析看板 · 数据基于模拟生成 · 仅供分析演示
+    </div>
+</div>
+
+<script src="https://cdn.bootcdn.net/ajax/libs/bootstrap/5.3.3/js/bootstrap.bundle.min.js"></script>
+<script>
+// ============ Load KPI ============
+async function loadSummary() {
+    const r = await fetch('/api/summary');
+    const d = await r.json();
+    document.getElementById('kpi-samples').textContent = (d.total_samples/1000).toFixed(0)+'K';
+    document.getElementById('kpi-avg').textContent = '\u00a5'+d.avg_price;
+    document.getElementById('kpi-platforms').textContent = d.platform_count;
+    document.getElementById('kpi-routes').textContent = d.route_count;
+    document.getElementById('kpi-premium').textContent = '+'+d.holiday_premium_pct+'%';
+    document.getElementById('kpi-best').textContent = d.lowest_platform;
+    document.getElementById('kpi-best-label').textContent = '最低价平台(\u00a5'+d.lowest_price+')';
+}
+
+// ============ Chart Loaders ============
+async function loadChart(url, divId, responsive=true) {
+    try {
+        const r = await fetch(url);
+        const d = await r.json();
+        const layout = d.chart.layout || {};
+        if (responsive) {
+            layout.autosize = true;
+            layout.margin = {l:50, r:30, t:50, b:50};
+        }
+        Plotly.newPlot(divId, d.chart.data, layout, {responsive: true, displaylogo: false});
+    } catch(e) {
+        document.getElementById(divId).innerHTML = '<p class="text-danger">加载失败: '+e.message+'</p>';
+    }
+}
+
+// ============ Init on DOM ready ============
+document.addEventListener('DOMContentLoaded', function() {
+    loadSummary();
+
+    // Overview tab (load immediately)
+    loadChart('/api/module1/platform_compare', 'chart-ov-platform');
+    loadChart('/api/module2/holiday_compare', 'chart-ov-holiday');
+    loadChart('/api/module3/route_profit', 'chart-ov-route');
+    loadChart('/api/module4/revenue_compare', 'chart-ov-revenue');
+
+    // Module 1
+    loadChart('/api/module1/platform_compare', 'chart-m1-bar');
+    loadChart('/api/module1/premium', 'chart-m1-premium');
+    loadChart('/api/module1/heatmap', 'chart-m1-heat');
+
+    // Module 2
+    loadChart('/api/module2/holiday_compare', 'chart-m2-holiday');
+    loadChart('/api/module2/platform_holiday', 'chart-m2-platform');
+    loadChart('/api/module2/booking_window', 'chart-m2-route');
+
+    // Module 3
+    loadChart('/api/module3/route_profit', 'chart-m3-route');
+    loadChart('/api/module3/airline_margin', 'chart-m3-airline');
+    loadChart('/api/module3/monthly_profit', 'chart-m3-monthly');
+
+    // Module 4
+    loadChart('/api/module4/price_curve', 'chart-m4-curve');
+    loadChart('/api/module4/revenue_compare', 'chart-m4-revenue');
+    loadChart('/api/module4/regression', 'chart-m4-coef');
+    loadChart('/api/module4/scatter', 'chart-m4-scatter');
+
+    // Resize charts when tab becomes visible
+    document.querySelectorAll('button[data-bs-toggle="tab"]').forEach(btn => {
+        btn.addEventListener('shown.bs.tab', function(e) {
+            const targetId = e.target.getAttribute('data-bs-target').replace('#tab-', '');
+            const container = document.getElementById(e.target.getAttribute('data-bs-target').substring(1));
+            container.querySelectorAll('[id^="chart-"]').forEach(el => {
+                Plotly.Plots.resize(el);
+            });
+        });
+    });
+});
+</script>
+</body>
+</html>
